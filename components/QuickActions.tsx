@@ -8,14 +8,12 @@ import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { quickActionsFor } from "@/lib/quickActions";
-import { useWallet } from "./WalletProvider";
 import { useWalletRoles } from "./useWalletRoles";
 
 const LIST_ID = "quick-actions-list";
 
 export function QuickActions() {
-  const { address } = useWallet();
-  const roles = useWalletRoles(address);
+  const roles = useWalletRoles();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -36,7 +34,7 @@ export function QuickActions() {
         id={LIST_ID}
         className={`${open ? "flex" : "hidden"} flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-900 p-1.5 shadow-lg sm:flex sm:flex-row`}
       >
-        {quickActionsFor(roles ?? []).map((action) => (
+        {quickActionsFor(roles ? [...roles] : []).map((action) => (
           <li key={action.id}>
             <Link
               href={action.href}
