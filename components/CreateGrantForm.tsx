@@ -93,8 +93,8 @@ export function CreateGrantForm() {
   return (
     <form onSubmit={submit} className="space-y-4">
       <div>
-        <label className="mb-1 block text-xs text-neutral-400">Institution (verified)</label>
-        <select value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} required>
+        <label htmlFor="grant-institution" className="mb-1 block text-xs text-neutral-400">Institution (verified)</label>
+        <select id="grant-institution" value={institution} onChange={(e) => setInstitution(e.target.value)} className={input} required>
           {institutions.length === 0 && <option value="">No verified institutions</option>}
           {institutions.map((i) => (
             <option key={i.address} value={i.address}>
@@ -104,8 +104,9 @@ export function CreateGrantForm() {
         </select>
       </div>
       <div>
-        <label className="mb-1 block text-xs text-neutral-400">Student address (beneficiary)</label>
+        <label htmlFor="grant-beneficiary" className="mb-1 block text-xs text-neutral-400">Student address (beneficiary)</label>
         <input
+          id="grant-beneficiary"
           value={beneficiary}
           onChange={(e) => setBeneficiary(e.target.value)}
           placeholder="G…"
@@ -119,10 +120,11 @@ export function CreateGrantForm() {
       </div>
       <div className="grid grid-cols-2 gap-4">
         <div>
-          <label className="mb-1 block text-xs text-neutral-400">
+          <label htmlFor="grant-term-amount" className="mb-1 block text-xs text-neutral-400">
             Amount per term ({token.symbol})
           </label>
           <input
+            id="grant-term-amount"
             type="number"
             min="0"
             step={tokenInputStep(token)}
@@ -133,8 +135,9 @@ export function CreateGrantForm() {
           />
         </div>
         <div>
-          <label className="mb-1 block text-xs text-neutral-400">Number of terms</label>
+          <label htmlFor="grant-terms-total" className="mb-1 block text-xs text-neutral-400">Number of terms</label>
           <input
+            id="grant-terms-total"
             type="number"
             min="1"
             max="12"

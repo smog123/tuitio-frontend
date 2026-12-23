@@ -12,6 +12,7 @@ export default function GlobalError({
 }) {
   return (
     <html lang="en">
+      <title>Something went wrong — Tuitio</title>
       <body className="min-h-screen bg-neutral-950 text-neutral-100 antialiased">
         <div className="mx-auto max-w-lg space-y-4 px-6 py-16 text-center">
           <h2 className="text-xl font-semibold tracking-tight">Something went wrong</h2>

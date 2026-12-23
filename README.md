@@ -40,6 +40,11 @@ through the Soroban contracts via a Freighter wallet.
   student, set per-term amount and term count; the full commitment transfers
   into escrow on submission.
 
+A floating **quick actions** toolbar on every page links to what the connected
+wallet can do: create a grant (sponsors), attest a term (institutions), view
+disputes (the escrow admin) and sweep due terms (anyone). On small screens it
+collapses behind a single button.
+
 Writes go through the stellar-sdk contract `Client` with Freighter as the
 signer; reads come from the [`tuitio-backend`](https://github.com/tetedu/tuitio-backend) REST API.
 
@@ -86,6 +91,19 @@ Vitest covers the pure `lib/` helpers, the `SweepDueButton` multi-batch flow
 manifest, and markup snapshots for the dashboard, grant detail and portfolio
 pages. Update the page snapshots with `pnpm test -- -u` after intended UI
 changes.
+
+### Accessibility
+
+```bash
+pnpm test:a11y
+```
+
+Scans every page with [axe-core](https://github.com/dequelabs/axe-core) against
+the WCAG 2.x A/AA rules, with and without a connected wallet. Critical
+violations fail the build; milder ones are printed as warnings. A new
+`page.tsx` must be added to `app/a11y.test.tsx` or the suite fails. The scan
+runs in jsdom, which has no layout, so colour contrast still needs a manual
+check.
 
 The app ships a web manifest and icon set, so it can be installed as a
 standalone app from a Chromium-based browser.

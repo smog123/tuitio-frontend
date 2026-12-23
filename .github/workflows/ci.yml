@@ -18,5 +18,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Accessibility scan (axe-core)
+        run: pnpm test:a11y
       - run: pnpm test
       - run: pnpm build
