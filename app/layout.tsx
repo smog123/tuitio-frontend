@@ -5,6 +5,7 @@ import "./globals.css";
 import { WalletProvider } from "@/components/WalletProvider";
 import { WalletButton } from "@/components/WalletButton";
 import { BackendStatus } from "@/components/BackendStatus";
+import { QuickActions } from "@/components/QuickActions";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -48,7 +49,7 @@ export default function RootLayout({
         <WalletProvider>
           <BackendStatus />
           <header className="border-b border-neutral-800">
-            <nav className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+            <nav aria-label="Main" className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
               <div className="flex items-center gap-6">
                 <Link href="/" className="font-semibold tracking-tight">
                   Tuitio
@@ -66,9 +67,10 @@ export default function RootLayout({
             </nav>
           </header>
           <main className="mx-auto max-w-5xl px-6 py-8">{children}</main>
-          <footer className="border-t border-neutral-800 py-6 text-center text-xs text-neutral-500">
+          <footer className="border-t border-neutral-800 pt-6 pb-20 text-center text-xs text-neutral-500">
             Tuitio · milestone-gated tuition escrow · Stellar testnet
           </footer>
+          <QuickActions />
         </WalletProvider>
       </body>
     </html>

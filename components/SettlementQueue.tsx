@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { DueTerm } from "@/lib/api";
 import { formatTimestamp, shortAddress } from "@/lib/format";
+import { SETTLEMENT_QUEUE_ID } from "@/lib/quickActions";
 import { getTokenMetadata } from "@/lib/token";
 import { SweepDueButton } from "./SweepDueButton";
 import { CopyButton } from "./CopyButton";
@@ -24,7 +25,7 @@ export async function SettlementQueue({ due }: { due: DueTerm[] }) {
   );
 
   return (
-    <section className="space-y-3">
+    <section id={SETTLEMENT_QUEUE_ID} className="space-y-3">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 className="text-lg font-medium">Ready to settle</h2>
