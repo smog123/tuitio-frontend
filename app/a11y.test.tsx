@@ -120,6 +120,7 @@ import InstitutionPage from "./institution/page";
 import Institutions from "./institutions/page";
 import PortfolioPage from "./portfolio/page";
 import SponsorPage from "./sponsor/page";
+import OfflinePage from "./offline/page";
 import NotFound from "./not-found";
 import RouteError from "./error";
 import GlobalError from "./global-error";
@@ -156,6 +157,7 @@ const PAGES: Record<string, Scan> = {
     page: SponsorPage,
     ready: { disconnected: "Connect a Freighter wallet", connected: "Example University" },
   },
+  "offline/page.tsx": { page: OfflinePage, ready: always("Offline — cached grants") },
   "not-found.tsx": { page: NotFound, ready: always("Page not found") },
   "error.tsx": {
     page: () => <RouteError error={new Error("boom")} retry={() => {}} />,
