@@ -1,7 +1,10 @@
 "use client";
 
-// React context holding the connected Freighter address. All contract writes
-// flow through here.
+// React context holding the connected wallet and its address. All contract
+// writes sign through the active wallet (see `walletSigner` in lib/wallets),
+// but every signature is first checked against the in-memory session, the
+// configured network and the known Tuitio contracts (the security layer added
+// for #134/#135), so multi-wallet support never bypasses those guards.
 
 import {
   createContext,
@@ -11,10 +14,21 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import {
+  getActiveWallet,
+  getWallet,
+  isWalletId,
+  loadStoredWallet,
+  saveStoredWallet,
+  setActiveWallet,
+  walletSigner as rawWalletSigner,
+  type WalletId,
+} from "@/lib/wallets";
+import { WalletPicker } from "./WalletPicker";
 import { loadFreighter } from "@/lib/freighter";
-import { classifyWalletError, walletErrorMessage } from "@/lib/walletErrors";
 import { env } from "@/lib/env";
 import { isValidStellarAddress } from "@/lib/validation";
+import { walletErrorMessage } from "@/lib/walletErrors";
 import { clearSensitiveStorage } from "@/lib/storage";
 import {
   endSession,
@@ -32,26 +46,32 @@ import {
 
 interface WalletState {
   address: string | null;
+  walletId: WalletId | null;
+  walletName: string | null;
   connecting: boolean;
   error: string | null;
   /// Whether the in-memory session expired through inactivity.
   sessionExpired: boolean;
-  connect: () => Promise<void>;
-  /// Forgets the address in this app. Freighter has no revoke call, so an
+  /// With a wallet id, connects that wallet. Without one (or when used
+  /// directly as an onClick handler) it opens the wallet picker.
+  connect: (walletId?: unknown) => Promise<void>;
+  /// Forgets the address in this app. Extensions have no revoke call, so an
   /// authorized wallet is restored again on the next full page load.
   disconnect: () => void;
-  /// Network passphrase Freighter reports, or null when disconnected or
-  /// Freighter has not answered.
+  /// Network passphrase the active wallet reports, or null when disconnected,
+  /// not on Freighter, or the wallet has not answered.
   network: string | null;
-  /// Whether Freighter is on a network other than the one this app expects,
-  /// or null when disconnected or Freighter has not answered.
+  /// Whether the wallet is on a network other than the one this app expects,
+  /// or null when it cannot be determined.
   wrongNetwork: boolean | null;
-  /// Whether the Freighter extension is detected in this browser.
+  /// Whether at least one supported wallet extension is detected.
   isFreighterInstalled: boolean;
 }
 
 const WalletContext = createContext<WalletState>({
   address: null,
+  walletId: null,
+  walletName: null,
   connecting: false,
   error: null,
   sessionExpired: false,
@@ -71,28 +91,44 @@ const ACTIVITY_EVENTS = [
   "click",
 ] as const;
 
+function browserStorage(): Storage | undefined {
+  try {
+    return typeof window === "undefined" ? undefined : window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * React context that holds the connected Freighter address.
+ * React context that holds the connected wallet and address.
  *
  * @param props.children - App subtree that can call {@link useWallet}.
- * @remarks Restores an already-authorised address on mount; nothing is stored in localStorage.
+ * @remarks Restores an already-authorised wallet on mount; only the public
+ * address is kept, in memory. The inactivity session and the signing guards
+ * apply to every wallet.
  */
 export function WalletProvider({ children }: { children: ReactNode }) {
   const [address, setAddress] = useState<string | null>(null);
+  const [walletId, setWalletId] = useState<WalletId | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const [sessionExpired, setSessionExpired] = useState(false);
   const [network, setNetwork] = useState<string | null>(null);
   const [wrongNetwork, setWrongNetwork] = useState<boolean | null>(null);
   const [isFreighterInstalled, setIsFreighterInstalled] = useState(false);
 
-  // Read the network passphrase Freighter reports and derive both the raw
-  // passphrase and whether it differs from the one this app expects.
-  const refreshNetwork = useCallback(async () => {
+  // Network detection is only available from Freighter; for other wallets we
+  // cannot read the network, so it stays unknown (null).
+  const refreshNetwork = useCallback(async (id: WalletId | null) => {
+    if (id !== "freighter") {
+      setNetwork(null);
+      setWrongNetwork(null);
+      return;
+    }
     try {
       const freighterApi = await loadFreighter();
       const details = await freighterApi.getNetworkDetails();
-      // Failures arrive in an `error` field as often as they are thrown.
       const passphrase = details.error ? null : details.networkPassphrase || null;
       setNetwork(passphrase);
       if (!passphrase) {
@@ -109,26 +145,30 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Restore an already-authorized wallet on mount. Only the public address is
-  // kept, in memory; no wallet or session data is written to storage.
+  // Restore the wallet used last time. Freighter can confirm the account
+  // silently; the others are trusted from storage as long as the extension is
+  // still installed, and confirm the account when they are asked to sign.
   useEffect(() => {
     let cancelled = false;
     (async () => {
+      const stored = loadStoredWallet(browserStorage());
+      const id: WalletId = stored?.walletId ?? "freighter";
       try {
-        const freighterApi = await loadFreighter();
-        const connected = await freighterApi.isConnected();
-        // The call resolving at all means the extension is present.
-        if (!cancelled) setIsFreighterInstalled(true);
-        if (!connected.isConnected || cancelled) return;
-        const { address: restored, error: addressError } =
-          await freighterApi.getAddress();
-        if (addressError) return;
+        const wallet = getWallet(id);
+        const available = await wallet.isAvailable();
+        // The detection call resolving means at least this extension is present.
+        if (!cancelled && available) setIsFreighterInstalled(true);
+        const silent = await wallet.restore();
+        const restored =
+          silent !== undefined ? silent : stored && available ? stored.address : null;
         if (restored && isValidStellarAddress(restored) && !cancelled) {
+          setActiveWallet(id);
+          setWalletId(id);
           setAddress(restored);
-          await refreshNetwork();
+          await refreshNetwork(id);
         }
       } catch {
-        // Freighter not installed; the connect button surfaces it.
+        // Wallet not installed; the connect button surfaces it.
         if (!cancelled) setIsFreighterInstalled(false);
       }
     })();
@@ -146,14 +186,13 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     for (const event of ACTIVITY_EVENTS) {
       window.addEventListener(event, onActivity, { passive: true });
     }
-    const intervalMs = Math.max(
-      500,
-      Math.min(getSessionTimeoutMs() / 2, 15_000),
-    );
+    const intervalMs = Math.max(500, Math.min(getSessionTimeoutMs() / 2, 15_000));
     const timer = setInterval(() => {
       if (!isSessionActive(address)) {
         endSession();
         setAddress(null);
+        setWalletId(null);
+        setActiveWallet("freighter");
         setSessionExpired(true);
         setNetwork(null);
         setWrongNetwork(null);
@@ -168,12 +207,12 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     };
   }, [address]);
 
-  // Re-read the network when the tab comes back: the user switches it in the
-  // extension, which leaves this tab in the background.
+  // Re-read the network when the tab comes back: the user may switch it in the
+  // extension, which leaves this tab in the background. Freighter only.
   useEffect(() => {
-    if (!address) return;
+    if (!address || walletId !== "freighter") return;
     const recheck = () => {
-      if (document.visibilityState === "visible") void refreshNetwork();
+      if (document.visibilityState === "visible") void refreshNetwork("freighter");
     };
     window.addEventListener("focus", recheck);
     document.addEventListener("visibilitychange", recheck);
@@ -181,47 +220,71 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       window.removeEventListener("focus", recheck);
       document.removeEventListener("visibilitychange", recheck);
     };
-  }, [address, refreshNetwork]);
+  }, [address, walletId, refreshNetwork]);
 
-  const connect = useCallback(async () => {
-    setConnecting(true);
-    setError(null);
-    try {
-      const freighterApi = await loadFreighter();
-      setIsFreighterInstalled(true);
-      const { address: granted, error: accessError } =
-        await freighterApi.requestAccess();
-      if (accessError) {
-        throw new Error(accessError.message ?? "Wallet connection was declined");
+  const connectWallet = useCallback(
+    async (id: WalletId) => {
+      setConnecting(true);
+      setError(null);
+      try {
+        const wallet = getWallet(id);
+        if (!(await wallet.isAvailable())) {
+          throw new Error(`${wallet.name} is not installed in this browser.`);
+        }
+        setIsFreighterInstalled(true);
+        const next = await wallet.connect();
+        if (!isValidStellarAddress(next)) {
+          throw new Error("The wallet returned an invalid Stellar address");
+        }
+        setActiveWallet(id);
+        setWalletId(id);
+        setSessionExpired(false);
+        setAddress(next);
+        saveStoredWallet(browserStorage(), { walletId: id, address: next });
+        setPickerOpen(false);
+        await refreshNetwork(id);
+      } catch (e) {
+        setError(walletErrorMessage(e, "Could not connect. Is Freighter installed?"));
+      } finally {
+        setConnecting(false);
       }
-      if (!granted) throw new Error("no address returned");
-      if (!isValidStellarAddress(granted)) {
-        throw new Error("The wallet returned an invalid Stellar address");
+    },
+    [refreshNetwork],
+  );
+
+  const connect = useCallback(
+    async (id?: unknown) => {
+      if (isWalletId(id)) {
+        await connectWallet(id);
+      } else {
+        setError(null);
+        setPickerOpen(true);
       }
-      setSessionExpired(false);
-      setAddress(granted);
-      await refreshNetwork();
-    } catch (e) {
-      setError(walletErrorMessage(e, "Could not connect. Is Freighter installed?"));
-    } finally {
-      setConnecting(false);
-    }
-  }, [refreshNetwork]);
+    },
+    [connectWallet],
+  );
 
   const disconnect = useCallback(() => {
     endSession();
     clearSensitiveStorage();
     setAddress(null);
+    setWalletId(null);
+    setActiveWallet("freighter");
     setNetwork(null);
     setWrongNetwork(null);
     setError(null);
     setSessionExpired(false);
+    saveStoredWallet(browserStorage(), null);
   }, []);
+
+  const walletName = walletId ? getWallet(walletId).name : null;
 
   return (
     <WalletContext.Provider
       value={{
         address,
+        walletId,
+        walletName,
         connecting,
         error,
         sessionExpired,
@@ -233,21 +296,28 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       }}
     >
       {children}
+      {pickerOpen && (
+        <WalletPicker
+          connecting={connecting}
+          error={error}
+          onSelect={connectWallet}
+          onClose={() => setPickerOpen(false)}
+        />
+      )}
     </WalletContext.Provider>
   );
 }
 
 /**
  * Reads the wallet context.
- *
- * @returns `{ address, connecting, error, connect }`.
  */
 export function useWallet() {
   return useContext(WalletContext);
 }
 
-// Signs plain text (SEP-53) and returns the signature as base64. Older Freighter
-// releases answer with raw bytes, newer ones with a base64 string.
+// Signs plain text (SEP-53) with Freighter and returns the signature as base64.
+// Older Freighter releases answer with raw bytes, newer ones with a base64
+// string. Message signing is only wired up for Freighter today.
 export async function signTextWithFreighter(
   text: string,
   networkPassphrase: string,
@@ -266,12 +336,12 @@ export async function signTextWithFreighter(
     : btoa(String.fromCharCode(...new Uint8Array(result.signedMessage)));
 }
 
-// The raw Freighter signer, shaped for the stellar-sdk contract Client.
-//
-// Every signing request is checked against the connected session, the
-// configured network, and the known Tuitio contracts before Freighter opens.
-// Freighter is never asked for a secret key.
-export function freighterSigner(networkPassphrase: string, address: string | null) {
+/// A signer for the stellar-sdk contract Client, backed by whichever wallet is
+/// connected. Every request is checked against the connected session, the
+/// configured network (Freighter) and the known Tuitio contracts before the
+/// wallet is asked to sign; the wallet is never asked for a secret key.
+export function walletSigner(networkPassphrase: string, address: string | null) {
+  const inner = rawWalletSigner(networkPassphrase, address);
   return async (xdr: string) => {
     if (!address || !isValidStellarAddress(address)) {
       throw new WalletSecurityError("Connect a valid Stellar wallet before signing.");
@@ -282,40 +352,41 @@ export function freighterSigner(networkPassphrase: string, address: string | nul
       );
     }
 
-    const freighterApi = await loadFreighter();
-    let details: Awaited<ReturnType<typeof freighterApi.getNetworkDetails>>;
-    try {
-      details = await freighterApi.getNetworkDetails();
-    } catch {
-      throw new WalletSecurityError(
-        "Could not read the wallet network. Open Freighter and try again.",
-      );
+    // Network match can only be verified for Freighter, which exposes the
+    // connected network. Other wallets sign for the passphrase we hand them.
+    if (getActiveWallet().id === "freighter") {
+      const freighterApi = await loadFreighter();
+      let details: Awaited<ReturnType<typeof freighterApi.getNetworkDetails>>;
+      try {
+        details = await freighterApi.getNetworkDetails();
+      } catch {
+        throw new WalletSecurityError(
+          "Could not read the wallet network. Open Freighter and try again.",
+        );
+      }
+      if (details.error) {
+        throw new WalletSecurityError(
+          details.error.message ?? "Could not read the wallet network.",
+        );
+      }
+      assertNetworkMatches(details.networkPassphrase, networkPassphrase);
     }
-    if (details.error) {
-      throw new WalletSecurityError(
-        details.error.message ?? "Could not read the wallet network.",
-      );
-    }
-    assertNetworkMatches(details.networkPassphrase, networkPassphrase);
 
+    // Decode and vet the transaction before any wallet opens. This is the
+    // wallet-agnostic anti-tampering guard: it refuses a source that is not the
+    // connected address or an operation against an unknown contract.
     assertSigningRequest(xdr, networkPassphrase, address, [
       env.escrowContract,
       env.registryContract,
     ]);
 
-    let result;
-    try {
-      result = await freighterApi.signTransaction(xdr, {
-        networkPassphrase,
-        address,
-      });
-    } catch (e) {
-      // A thrown failure (locked, rejected, …) gets an actionable message.
-      const info = classifyWalletError(e);
-      if (info.kind !== "unknown") throw new Error(info.message);
-      throw e instanceof Error ? e : new Error(info.message);
-    }
+    const result = await inner(xdr);
     assertSignerResult(result, address);
     return result;
   };
 }
+
+/// @deprecated Use {@link walletSigner}; kept so existing imports keep working.
+/// It signs with whichever wallet is connected, not only Freighter, and applies
+/// the same security checks.
+export const freighterSigner = walletSigner;

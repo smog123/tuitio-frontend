@@ -10,7 +10,7 @@ import { resolveAsync } from "@/test/resolveAsync";
 import { scanForCriticalViolations } from "@/test/axe";
 
 const { ME, wallet } = vi.hoisted(() => ({
-  ME: "GWALLETAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+  ME: "GAAZI4TCR3TY5OJHCTJC2A4QSY6CJWJH5IAJTGKIN2ER7LBNVKOCCWN7",
   wallet: { connected: false },
 }));
 
@@ -113,7 +113,7 @@ vi.mock("@/lib/api", async (importOriginal) => {
 });
 
 import RootLayout, { metadata as rootMetadata } from "./layout";
-import Dashboard from "./page";
+import Dashboard from "./(dashboard)/page";
 import AdminPage from "./admin/page";
 import GrantDetail from "./grants/[id]/page";
 import InstitutionPage from "./institution/page";
@@ -146,7 +146,7 @@ const PAGES: Record<string, Scan> = {
   },
   "institution/page.tsx": {
     page: InstitutionPage,
-    ready: { disconnected: "Connect the wallet", connected: "Awaiting your attestation" },
+    ready: { disconnected: "To interact with Tuitio", connected: "Awaiting your attestation" },
   },
   "institutions/page.tsx": { page: Institutions, ready: always("Example University") },
   "portfolio/page.tsx": {
@@ -155,7 +155,7 @@ const PAGES: Record<string, Scan> = {
   },
   "sponsor/page.tsx": {
     page: SponsorPage,
-    ready: { disconnected: "Connect a Freighter wallet", connected: "Example University" },
+    ready: { disconnected: "Connect a Stellar wallet to fund a grant", connected: "Example University" },
   },
   "offline/page.tsx": { page: OfflinePage, ready: always("Offline — cached grants") },
   "not-found.tsx": { page: NotFound, ready: always("Page not found") },

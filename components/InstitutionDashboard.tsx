@@ -6,7 +6,8 @@ import { FreighterEmptyState } from "./FreighterEmptyState";
 import { ConfirmModal } from "./ConfirmModal";
 
 import { useEffect, useRef, useState } from "react";
-import { useWallet, freighterSigner } from "./WalletProvider";
+import Link from "next/link";
+import { useWallet, walletSigner, freighterSigner } from "./WalletProvider";
 import { EmptyState } from "./EmptyState";
 import { GrantCard, useRoleGrants } from "./RoleGrants";
 import { TxResult } from "./TxResult";
@@ -98,6 +99,12 @@ export function InstitutionDashboard() {
         <p className="mt-2 text-neutral-400">
           {t("institution.unregisteredHint")}
         </p>
+        <Link
+          href="/institution/onboard"
+          className="mt-4 inline-block rounded-md bg-emerald-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-800"
+        >
+          Start guided registration
+        </Link>
       </div>
     );
   }
@@ -110,7 +117,7 @@ export function InstitutionDashboard() {
       // The payout address lives on the registry contract, not the escrow.
       const client = await registryClient(
         address,
-        freighterSigner(env.networkPassphrase, address),
+        walletSigner(env.networkPassphrase, address),
       );
       const tx = await client.update_payout({
         institution: address,

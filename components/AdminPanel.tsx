@@ -9,7 +9,7 @@
 // so the UI cannot disagree with what the contract will actually accept.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useWallet, freighterSigner } from "./WalletProvider";
+import { useWallet, walletSigner } from "./WalletProvider";
 import { Modal } from "./Modal";
 import { EmptyState } from "./EmptyState";
 import { TxResult } from "./TxResult";
@@ -22,7 +22,6 @@ import { env } from "@/lib/env";
 import { createTxGate } from "@/lib/txGuard";
 import { formatTimestamp, shortAddress } from "@/lib/format";
 import { fallbackTokenMetadata, formatTokenAmount } from "@/lib/token";
-import { FreighterEmptyState } from "./FreighterEmptyState";
 import { t, tRich } from "@/lib/i18n";
 import { validateAdminAction } from "@/lib/validation";
 import { CopyButton } from "./CopyButton";
@@ -66,7 +65,7 @@ export function AdminPanel() {
       try {
         const client = await escrowClient(
           address,
-          freighterSigner(env.networkPassphrase, address),
+          walletSigner(env.networkPassphrase, address),
         );
         const tx = await client.get_config();
         if (!cancelled) setAdmin(tx.result.admin);
@@ -118,7 +117,7 @@ export function AdminPanel() {
     try {
       const client = await escrowClient(
         address,
-        freighterSigner(env.networkPassphrase, address),
+        walletSigner(env.networkPassphrase, address),
       );
       const tx = await client.resolve_dispute({
         grant_id: check.grantId,
@@ -138,7 +137,20 @@ export function AdminPanel() {
   }
 
   if (!address) {
-    return <FreighterEmptyState />;
+    return (
+      <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-6">
+        <p className="text-sm text-neutral-400">
+          Connect the escrow admin wallet to resolve disputes.
+        </p>
+        <button
+          onClick={connect}
+          disabled={connecting}
+          className="mt-3 rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black transition hover:bg-neutral-200 disabled:opacity-50"
+        >
+          {connecting ? "Connecting…" : "Connect wallet"}
+        </button>
+      </div>
+    );
   }
 
   if (adminError) return <p className="text-sm text-red-400">{adminError}</p>;

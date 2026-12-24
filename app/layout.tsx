@@ -6,6 +6,7 @@ import { SiteNav } from "@/components/SiteNav";
 import { SessionBanner } from "@/components/SessionBanner";
 import { BackendStatus } from "@/components/BackendStatus";
 import { CommandPalette } from "@/components/CommandPalette";
+import { QuickActions } from "@/components/QuickActions";
 import { buildRootMetadata } from "@/lib/metadata";
 import { AnalyticsProvider } from "@/components/AnalyticsProvider";
 import { FeatureFlagProvider } from "@/components/FeatureFlagProvider";
@@ -78,6 +79,7 @@ export default function RootLayout({
             <footer className="border-t border-neutral-800 py-6 text-center text-xs text-neutral-500">
               {t("app.footer")}
             </footer>
+            <QuickActions />
           </FeatureFlagProvider>
         </WalletProvider>
       </body>

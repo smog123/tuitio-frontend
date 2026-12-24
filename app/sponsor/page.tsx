@@ -12,7 +12,7 @@ export default function SponsorPage() {
           {t("sponsor.intro")}
         </p>
       </div>
-      <div className="max-w-xl rounded-lg border border-neutral-800 bg-neutral-900/50 p-6">
+      <div className="max-w-2xl rounded-lg border border-neutral-800 bg-neutral-900/50 p-6">
         <CreateGrantForm />
       </div>
     </div>

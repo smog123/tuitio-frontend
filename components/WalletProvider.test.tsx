@@ -84,8 +84,9 @@ describe("WalletProvider connect", () => {
   });
 
   it("requests access and records the address and network", async () => {
+    api.isConnected.mockResolvedValue({ isConnected: true });
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
 
     expect(result.current).toMatchObject({
       address: ADDRESS,
@@ -96,9 +97,13 @@ describe("WalletProvider connect", () => {
   });
 
   it("reports a rejected request", async () => {
+    // Extension present, but nothing authorised yet (so the mount restore is a
+    // no-op) and the access prompt is rejected.
+    api.isConnected.mockResolvedValue({ isConnected: true });
+    api.getAddress.mockResolvedValue({ address: "" });
     api.requestAccess.mockRejectedValue(new Error("User declined"));
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
 
     expect(result.current).toMatchObject({
       address: null,
@@ -108,29 +113,33 @@ describe("WalletProvider connect", () => {
   });
 
   it("reports an empty address as an error", async () => {
+    api.isConnected.mockResolvedValue({ isConnected: true });
+    api.getAddress.mockResolvedValue({ address: "" });
     api.requestAccess.mockResolvedValue({ address: "" });
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
 
     expect(result.current.error).toBe("Could not connect. Is Freighter installed?");
   });
 });
 
 describe("WalletProvider disconnect", () => {
+  beforeEach(() => api.isConnected.mockResolvedValue({ isConnected: true }));
+
   it("clears the address and network, and allows reconnecting", async () => {
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
 
     act(() => result.current.disconnect());
     expect(result.current).toMatchObject({ address: null, network: null, error: null });
 
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
     expect(result.current.address).toBe(ADDRESS);
   });
 
   it("stops watching the network", async () => {
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
     act(() => result.current.disconnect());
     api.getNetworkDetails.mockClear();
 
@@ -142,12 +151,14 @@ describe("WalletProvider disconnect", () => {
 });
 
 describe("WalletProvider network change", () => {
+  beforeEach(() => api.isConnected.mockResolvedValue({ isConnected: true }));
+
   it.each([
     ["the window regains focus", () => window.dispatchEvent(new Event("focus"))],
     ["the tab becomes visible", () => document.dispatchEvent(new Event("visibilitychange"))],
   ])("picks up a switched network when %s", async (_, comeBack) => {
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
 
     onNetwork(MAINNET);
     comeBack();
@@ -169,7 +180,7 @@ describe("WalletProvider network change", () => {
     ["throws", () => api.getNetworkDetails.mockRejectedValue(new Error("gone"))],
   ])("forgets the network when Freighter %s", async (_, fail) => {
     const { result } = renderWallet();
-    await act(() => result.current.connect());
+    await act(() => result.current.connect("freighter"));
 
     fail();
     window.dispatchEvent(new Event("focus"));

@@ -1,18 +1,23 @@
 "use client";
 
-import { useState } from "react";
+// Sponsor dashboard: portfolio-level analytics (summary cards and mini-charts)
+// above the searchable list of every grant the connected wallet funds.
+
+import { useMemo, useState } from "react";
 import { useWallet } from "./WalletProvider";
 import { FreighterEmptyState } from "./FreighterEmptyState";
 import { EmptyState } from "./EmptyState";
 import { GrantCard, useRoleGrants } from "./RoleGrants";
 import { SearchInput } from "./SearchInput";
+import { FundingTimelineChart, FundsBreakdownChart } from "./PortfolioCharts";
 import { useTokenMetadataMap } from "./useTokenMetadata";
 import { useDebouncedValue } from "@/lib/useDebouncedValue";
 import { grantMatches } from "@/lib/search";
 import { fallbackTokenMetadata, formatTokenTotals } from "@/lib/token";
+import { formatDuration, shortAddress, TERM_STATUS_LABEL, formatAmount } from "@/lib/format";
+import { computePortfolioAnalytics } from "@/lib/portfolio";
 import { GrantListSkeleton } from "./Skeleton";
 import { t } from "@/lib/i18n";
-import { shortAddress, TERM_STATUS_LABEL, formatAmount } from "@/lib/format";
 
 /**
  * Sponsor portfolio with totals, open claims, search, and dispute countdowns.
@@ -27,15 +32,33 @@ export function SponsorPortfolio() {
   );
   const [query, setQuery] = useState("");
   const debouncedQuery = useDebouncedValue(query, 300);
+  // Fixed for the life of the view: durations of active grants are measured
+  // up to when the page was opened.
+  const [nowSeconds] = useState(() => Math.floor(Date.now() / 1000));
+  const analytics = useMemo(
+    () => (rows ? computePortfolioAnalytics(rows, nowSeconds) : null),
+    [rows, nowSeconds],
+  );
 
   if (!address) {
     return (
-      <FreighterEmptyState />
+      <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-6">
+        <p className="text-sm text-neutral-400">
+          Connect your wallet to see the grants you fund.
+        </p>
+        <button
+          onClick={connect}
+          disabled={connecting}
+          className="mt-3 rounded-md bg-white px-3 py-1.5 text-xs font-medium text-black transition hover:bg-neutral-200 disabled:opacity-50"
+        >
+          {connecting ? "Connecting…" : "Connect wallet"}
+        </button>
+      </div>
     );
   }
 
   if (error) return <p className="text-sm text-red-400">{error}</p>;
-  if (rows === null) {
+  if (rows === null || analytics === null) {
     return (
       <div role="status" aria-label="Loading your grants" aria-busy="true">
         <span className="sr-only">Loading your grants…</span>
@@ -58,19 +81,14 @@ export function SponsorPortfolio() {
     );
   }
 
-  const committedItems = rows.map((r) => ({
-    token: r.grant.token,
-    amount: BigInt(r.grant.term_amount) * BigInt(r.grant.terms_total),
-  }));
-  const escrowedItems = rows.map((r) => ({
-    token: r.grant.token,
-    amount: r.grant.locked_amount,
-  }));
   // A term the institution has claimed but that has not yet released is the
   // only thing a sponsor can still act on.
   const openClaims = rows.filter(
     (r) => r.terms[r.grant.next_term]?.status === "attested",
   ).length;
+  const fallback = fallbackTokenMetadata();
+  const primaryMeta =
+    (analytics.primaryToken && metadataByToken.get(analytics.primaryToken)) || fallback;
 
   const visibleRows = rows.filter((r) => grantMatches(r.grant, debouncedQuery));
 
@@ -141,18 +159,55 @@ export function SponsorPortfolio() {
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label={t("common.grants")} value={String(rows.length)} />
-        <Stat
-          label={t("common.totalCommitted")}
-          value={formatTokenTotals(committedItems, metadataByToken)}
-        />
-        <Stat
-          label={t("common.stillInEscrow")}
-          value={formatTokenTotals(escrowedItems, metadataByToken)}
-        />
-        <Stat label={t("portfolio.openClaims")} value={String(openClaims)} />
-      </div>
+      <section aria-labelledby="portfolio-summary" className="space-y-3">
+        <h2 id="portfolio-summary" className="sr-only">
+          Portfolio summary
+        </h2>
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Stat
+            label="Total funded"
+            value={formatTokenTotals(analytics.funded, metadataByToken, fallback)}
+            detail={`${analytics.grantsTotal} grant${analytics.grantsTotal === 1 ? "" : "s"}`}
+          />
+          <Stat
+            label="Total released"
+            value={formatTokenTotals(analytics.released, metadataByToken, fallback)}
+            detail={`${analytics.termsReleased} of ${analytics.termsTotal} terms`}
+          />
+          <Stat
+            label="Active grants"
+            value={String(analytics.activeGrants)}
+            detail={`${analytics.completedGrants} completed · ${analytics.cancelledGrants} cancelled`}
+          />
+          <Stat
+            label="Avg. grant duration"
+            value={
+              analytics.averageDurationSeconds === null
+                ? "—"
+                : formatDuration(analytics.averageDurationSeconds)
+            }
+            detail="Funding to last settlement, or to today"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <Stat
+            label="Still in escrow"
+            value={formatTokenTotals(analytics.escrowed, metadataByToken, fallback)}
+          />
+          <Stat label="Open claims" value={String(openClaims)} detail="Attested terms you can still dispute" />
+        </div>
+        <div className="grid gap-3 md:grid-cols-2">
+          <FundsBreakdownChart breakdown={analytics.primaryBreakdown} token={primaryMeta} />
+          <FundingTimelineChart points={analytics.fundingTimeline} token={primaryMeta} />
+        </div>
+        {analytics.otherTokenGrants > 0 && (
+          <p className="text-[11px] text-neutral-500">
+            Charts show grants in {primaryMeta.symbol}; {analytics.otherTokenGrants} grant
+            {analytics.otherTokenGrants === 1 ? "" : "s"} in other tokens are counted in the
+            totals above only.
+          </p>
+        )}
+      </section>
 
       <SearchInput
         value={query}
@@ -190,11 +245,12 @@ export function SponsorPortfolio() {
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
   return (
     <div className="rounded-lg border border-neutral-800 bg-neutral-900/50 p-3">
       <div className="font-mono text-sm">{value}</div>
       <div className="mt-1 text-xs text-neutral-400">{label}</div>
+      {detail && <div className="mt-0.5 text-[11px] text-neutral-500">{detail}</div>}
     </div>
   );
 }

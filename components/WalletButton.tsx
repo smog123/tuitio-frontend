@@ -1,7 +1,6 @@
 "use client";
 
 import { useWallet } from "./WalletProvider";
-import { FreighterEmptyState } from "./FreighterEmptyState";
 import { shortAddress } from "@/lib/format";
 import { t } from "@/lib/i18n";
 import { CopyButton } from "./CopyButton";
@@ -12,16 +11,17 @@ import { CopyButton } from "./CopyButton";
  * @remarks Native button with disabled state while connecting; address has a labelled copy button.
  */
 export function WalletButton() {
-  const { address, isFreighterInstalled, connecting, error, sessionExpired, connect, disconnect } =
+  const { address, walletName, connecting, error, sessionExpired, connect, disconnect } =
     useWallet();
-
-  if (!isFreighterInstalled) {
-    return <FreighterEmptyState />;
-  }
 
   if (address) {
     return (
       <span className="inline-flex items-center gap-2 rounded-md bg-emerald-500/15 px-3 py-1.5 font-mono text-xs text-emerald-300">
+        {walletName && (
+          <span className="font-sans text-[10px] uppercase tracking-wide text-emerald-400/70">
+            {walletName}
+          </span>
+        )}
         {shortAddress(address, 6)}
         <CopyButton value={address} label="Copy wallet address" />
         <button

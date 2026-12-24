@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { api } from "@/lib/api";
 import { InstitutionsList } from "@/components/InstitutionsList";
 import { t } from "@/lib/i18n";
@@ -14,6 +15,12 @@ export default async function Institutions() {
         <p className="mt-2 max-w-2xl text-sm text-neutral-400">
           {t("institutions.intro")}
         </p>
+        <Link
+          href="/institution/onboard"
+          className="mt-3 inline-block text-sm text-emerald-300 hover:underline"
+        >
+          Register your institution →
+        </Link>
       </div>
       <InstitutionsList institutions={institutions} />
     </div>

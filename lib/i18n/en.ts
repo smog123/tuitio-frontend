@@ -30,10 +30,10 @@ export const en = {
   "common.totalCommitted": "Total committed",
   "common.grants": "Grants",
 
-  "wallet.connect": "Connect Freighter",
+  "wallet.connect": "Connect wallet",
   "wallet.connecting": "Connecting…",
-  "wallet.reconnect": "Reconnect Freighter",
-  "wallet.confirm": "Confirm in Freighter…",
+  "wallet.reconnect": "Reconnect wallet",
+  "wallet.confirm": "Confirm in your wallet…",
   "wallet.noAddress": "no address returned",
   "wallet.connectFailed": "Could not connect. Is Freighter installed?",
   "wallet.declined": "Freighter declined to sign the transaction",
