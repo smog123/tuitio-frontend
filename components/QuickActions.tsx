@@ -7,16 +7,31 @@
 import { useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { quickActionsFor } from "@/lib/quickActions";
+import { quickActionsFor, type Role } from "@/lib/quickActions";
+import { useWallet } from "./WalletProvider";
 import { useWalletRoles } from "./useWalletRoles";
 
 const LIST_ID = "quick-actions-list";
 
 export function QuickActions() {
+  const { address } = useWallet();
   const roles = useWalletRoles();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
+
+  // Decide which roles the shortcuts cover:
+  //  - detection finished with roles → use them;
+  //  - detection finished with none, or there is no wallet at all → treat the
+  //    visitor as a prospective sponsor (funding needs no registration);
+  //  - a wallet is connected but detection is still pending (roles === null) →
+  //    offer only the permissionless actions until we know more.
+  let roleList: Role[];
+  if (roles) {
+    roleList = roles.size > 0 ? [...roles] : ["sponsor"];
+  } else {
+    roleList = address ? [] : ["sponsor"];
+  }
 
   function onKeyDown(e: React.KeyboardEvent) {
     if (e.key !== "Escape" || !open) return;
@@ -34,7 +49,7 @@ export function QuickActions() {
         id={LIST_ID}
         className={`${open ? "flex" : "hidden"} flex-col gap-1 rounded-lg border border-neutral-700 bg-neutral-900 p-1.5 shadow-lg sm:flex sm:flex-row`}
       >
-        {quickActionsFor(roles ? [...roles] : []).map((action) => (
+        {quickActionsFor(roleList).map((action) => (
           <li key={action.id}>
             <Link
               href={action.href}
